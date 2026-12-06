@@ -27,7 +27,8 @@ button:disabled{color:#c7c7cc;opacity:1;cursor:default}
 #count{text-align:center;color:#000;font-size:20px;padding:22px 0 14px;opacity:.55}
 #empty{text-align:center;padding:30vh 20px;color:#8e8e93;font-size:22px;font-weight:300}
 .adminLink{text-align:center;padding:0 0 calc(22px + var(--b))}
-.adminLink button{color:#aeaeb2;font-size:12px}
+.adminLink button{color:#aeaeb2;font-size:12px;padding:6px 8px}
+.adminLink span{color:#c7c7cc;font-size:12px}
 .selecting .adminLink{padding-bottom:calc(60px + var(--b))}
 
 /* bottom toolbar */

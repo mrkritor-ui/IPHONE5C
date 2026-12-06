@@ -26,7 +26,17 @@ let photos = [];         // same, as view objects, newest first
 let list = [];           // display order: oldest first (iOS Camera Roll puts newest at the bottom)
 const local = {};        // id -> {full, thumb} blob urls for photos uploaded in this session
 const pending = [];      // uploaded this session, may not be on the server manifest yet
-const deleted = new Set();
+const TOMB_KEY = 'iphone5c_deleted_v1';
+function tombs() {                                // {id: time} of photos deleted from this device; kept 30 min or until the server agrees
+  let t = {};
+  try { t = JSON.parse(localStorage.getItem(TOMB_KEY) || '{}'); } catch {}
+  const now = Date.now(); let changed = false;
+  for (const k in t) if (now - t[k] > 30 * 60000) { delete t[k]; changed = true; }
+  if (changed) try { localStorage.setItem(TOMB_KEY, JSON.stringify(t)); } catch {}
+  return t;
+}
+function saveTombs(t) { try { localStorage.setItem(TOMB_KEY, JSON.stringify(t)); } catch {} }
+let lastLoad = 0;
 
 function mk(e) {
   const n = typeof e === 'string' ? e : e.n, id = stem(n), l = local[id];
@@ -38,7 +48,8 @@ function setPhotos(entries, first) {
   const norm = entries.map(e => typeof e === 'string' ? {n: e} : e);
   const ids = new Set(norm.map(e => stem(e.n)));
   for (let i = pending.length - 1; i >= 0; i--) if (ids.has(stem(pending[i].n))) pending.splice(i, 1);
-  raw = [...pending, ...norm].filter(e => !deleted.has(stem(e.n)));
+  const dead = tombs();
+  raw = [...pending, ...norm].filter(e => !dead[stem(e.n)]);
   const next = raw.map(mk);
   const same = next.length === photos.length && next.every((p, i) => p.id === photos[i].id && p.w === photos[i].w);
   photos = next;
@@ -49,20 +60,48 @@ function setPhotos(entries, first) {
   if (!hashDone) openFromHash();
 }
 
-async function loadPhotos() {
+async function loadPhotos(first = true) {
   let cached = null;
-  try { cached = JSON.parse(localStorage.getItem(MANIFEST_KEY)); } catch {}
-  if (Array.isArray(cached)) setPhotos(cached, true);            // instant paint from last visit
+  if (first) {
+    try { cached = JSON.parse(localStorage.getItem(MANIFEST_KEY)); } catch {}
+    if (Array.isArray(cached)) setPhotos(cached, true);            // instant paint from last visit
+  }
+  lastLoad = Date.now();
   let text = null;
-  try { text = await (window.__manifest || fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r.ok ? r.text() : null)); } catch {}
+  if (getToken()) {                                                 // admin device: ask GitHub directly, so a just-made change shows instantly
+    try {
+      const r = await fetch(`${API}/repos/${REPO}/contents/photos/photos.json?ref=${BRANCH}`, {headers: ghHeaders(null, {Accept: 'application/vnd.github.raw+json'}), cache: 'no-store'});
+      if (r.ok) text = await r.text();
+    } catch {}
+  }
+  if (!text) {
+    try { text = await ((first && window.__manifest) || fetch(`photos/photos.json?t=${Date.now()}`, {cache: 'no-store'}).then(r => r.ok ? r.text() : null)); } catch {}
+  }
   window.__manifest = null;
   try {
     const j = JSON.parse(text);
     if (!Array.isArray(j)) throw 0;
-    localStorage.setItem(MANIFEST_KEY, text);
-    setPhotos(j, !Array.isArray(cached));
-  } catch { if (!Array.isArray(cached)) setPhotos([], true); }
-  hashDone = true;
+    const dead = tombs(), live = new Set(j.map(e => stem(typeof e === 'string' ? e : e.n)));
+    let t = false; for (const id in dead) if (!live.has(id)) { delete dead[id]; t = true; }     // server no longer lists it: tombstone served its purpose
+    if (t) saveTombs(dead);
+    localStorage.setItem(MANIFEST_KEY, JSON.stringify(j.filter(e => !dead[stem(typeof e === 'string' ? e : e.n)])));
+    setPhotos(j, first && !Array.isArray(cached));
+  } catch { if (first && !Array.isArray(cached)) setPhotos([], true); }
+  if (first) hashDone = true;
+}
+addEventListener('pageshow', e => { if (e.persisted && !busyUploading) loadPhotos(false); });   // iOS restoring the page from memory
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !busyUploading && Date.now() - lastLoad > 20000) loadPhotos(false); });
+
+/* hard refresh: forget every cache on this device and reload */
+async function hardRefresh() {
+  toast('Refreshing…', 0);
+  try {
+    for (const k of await caches.keys()) await caches.delete(k);
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.map(r => r.unregister()));
+  } catch {}
+  try { localStorage.removeItem(MANIFEST_KEY); } catch {}
+  location.reload();
 }
 
 /* ------------------------------------------------------------------ grid */
@@ -88,7 +127,10 @@ function makeCell(p, eager) {
   im.decoding = 'async'; im.alt = ''; im.draggable = false;
   im.dataset.src = p.thumb;
   im.onload = () => im.classList.add('ld');
-  im.onerror = () => { if (!im.dataset.fb) { im.dataset.fb = 1; im.src = p.full; } };
+  im.onerror = () => {
+    if (!im.dataset.fb) { im.dataset.fb = 1; im.src = p.full; }
+    else if (!im.dataset.retry) { im.dataset.retry = 1; setTimeout(() => { im.src = p.thumb + '?r=' + Date.now(); }, 25000); }   // site still deploying: try again shortly
+  };
   c.append(im, Object.assign(document.createElement('span'), {className: 'chk'}));
   c._thumb = p.thumb;
   if (eager) im.src = p.thumb; else io.observe(c);
@@ -824,6 +866,7 @@ $('saveToken').onclick = async () => {
   } catch (e) { tokenStatus.textContent = e.message; }
   $('saveToken').disabled = false;
 };
+$('forceRefresh').onclick = hardRefresh;
 $('setupAdmin').onclick = () => (unlocked ? showToken() : showPin(() => { refreshAdmin(); showToken(); }));
 
 /* run cb (synchronously) once PIN is OK and a token exists */
@@ -1254,6 +1297,12 @@ async function saveMany(ps) {
   } catch (e) { console.error(e); toast(); showError('Couldn’t save', e.message); }
 }
 
+async function evictFromCache(ps) {                    // drop the deleted photos from this device's image cache too
+  try {
+    const c = await caches.open('img-v1');
+    await Promise.all(ps.flatMap(p => [c.delete(new URL(p.thumb, location.href).href), c.delete(new URL(p.full, location.href).href)]));
+  } catch {}
+}
 async function confirmDelete(ps) {
   if (!ps.length) return;
   if (!(unlocked && getToken())) { requireAdmin(() => confirmDelete(ps)); return; }
@@ -1269,7 +1318,8 @@ async function confirmDelete(ps) {
     await commitChanges({removes, message: `Delete ${n} photo${n === 1 ? '' : 's'}`, mutate: cur => cur.filter(e => !ids.has(stem(e.n))),
       mutateHashes: h => { const o = {...h}; ids.forEach(id => delete o[id]); return o; }});
     ids.forEach(id => delete storedSigs[id]);
-    ids.forEach(id => deleted.add(id));
+    const dead = tombs(); ids.forEach(id => { dead[id] = Date.now(); }); saveTombs(dead);
+    evictFromCache(ps);
     for (let i = pending.length - 1; i >= 0; i--) if (ids.has(stem(pending[i].n))) pending.splice(i, 1);
     const keep = V.i;
     const wasViewing = V.open;
@@ -1281,6 +1331,7 @@ async function confirmDelete(ps) {
     if (selecting) exitSelect();
     if (wasViewing && list.length) showAt(Math.min(keep, list.length - 1));
     toast(n === 1 ? 'Photo Deleted' : `${n} Photos Deleted`);
+    setTimeout(() => loadPhotos(false), 1500);        // re-sync with GitHub (admin devices read it directly)
   } catch (e) { console.error(e); toast(); showError('Delete failed', e.message); }
 }
 

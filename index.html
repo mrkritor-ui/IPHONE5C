@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="iPhone 5c">
 <meta name="theme-color" content="#f8f8f8">
 <meta property="og:title" content="iPhone 5c">
-<link rel="stylesheet" href="style.css?v=13">
+<link rel="stylesheet" href="style.css?v=14">
 <script>
 /* start the manifest request before the app script even downloads */
 window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r.ok ? r.text() : null).catch(() => null);
@@ -28,7 +28,7 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
 <div id="empty" class="hidden">No Photos</div>
 <div id="scrub" aria-hidden="true"><div id="scrubHandle"><span id="scrubBubble"></span></div></div>
 <button id="toLatest" class="hidden" type="button" aria-label="Jump to newest photos"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v11M2 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Latest</button>
-<div class="adminLink"><button id="setupAdmin" type="button">Admin settings</button></div>
+<div class="adminLink"><button id="forceRefresh" type="button">Refresh</button><span>·</span><button id="setupAdmin" type="button">Admin settings</button></div>
 <input id="photoInput" type="file" accept="image/*" multiple hidden>
 
 <div id="selbar" class="toolbar hidden">
@@ -89,6 +89,6 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
 </div></div>
 <div id="toast" class="hidden"></div>
 
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

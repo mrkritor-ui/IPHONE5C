@@ -16,9 +16,15 @@ A static photo site styled like the iPhone 5c (iOS 7) Photos app. GitHub is the 
 
 First time only: **Admin settings** (bottom of the page) → paste a GitHub fine-grained token with *Contents: read & write* on this repo. It's stored only on that device.
 
+### Duplicates are ignored
+Every photo gets a "looks-like" fingerprint (`photos/hashes.json`). If you add a photo that is already in the Camera Roll — same picture, even re-saved, resized or renamed — it is skipped and you're told which ones. Genuinely different shots (even near-identical burst photos) are kept: a close pixel comparison confirms a match before anything is dropped. Same rule for photos dropped in via the GitHub website. Delete a photo and you can upload it again.
+
 ## Deleting (admin only)
 
 Unlock admin first (**Upload** or **Admin settings** → PIN). Then **Select** → pick photos → the trash icon appears (admin only) → *Delete Photo*, or open a photo and tap the trash icon. Removes the photo, its thumbnail and share page and updates the manifest in one commit. Needs the PIN **and** the token on that device — nobody else can delete anything (GitHub enforces it via the token).
+
+## If the page looks out of date
+GitHub Pages can take a minute or two to publish a change. Deleted photos stay hidden on the device that deleted them, admin devices read the list straight from GitHub, and the page refreshes itself when you return to it. For a full reset tap **Refresh** at the bottom (clears the on-device cache and reloads).
 
 ## Photos added another way
 
