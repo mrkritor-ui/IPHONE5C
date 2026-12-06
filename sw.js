@@ -1,5 +1,5 @@
 /* Cache photos on the device: thumbs + full images are immutable (unique names), so cache-first. */
-const IMG = 'img-v1', SHELL = 'shell-v6', MAX_IMGS = 700;
+const IMG = 'img-v1', SHELL = 'shell-v10', MAX_IMGS = 700;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {
@@ -27,10 +27,10 @@ self.addEventListener('fetch', e => {
       return res;
     })());
   } else if (/\/photos\/photos\.json$/.test(path)) {                                 // manifest: network, fall back offline
-    e.respondWith(fetch(req).then(r => { if (r.ok) caches.open(SHELL).then(c => c.put(req.url, r.clone())); return r; })
+    e.respondWith(fetch(req, {cache: 'no-cache'}).then(r => { if (r.ok) caches.open(SHELL).then(c => c.put(req.url, r.clone())); return r; })
       .catch(() => caches.match(req.url)));
   } else if (/\/(index\.html|style\.css|app\.js)?$/.test(path) && !/\/s\//.test(path)) {   // shell: network, fall back offline
-    e.respondWith(fetch(req).then(r => { if (r.ok) caches.open(SHELL).then(c => c.put(req, r.clone())); return r; })
+    e.respondWith(fetch(req, {cache: 'no-cache'}).then(r => { if (r.ok) caches.open(SHELL).then(c => c.put(req, r.clone())); return r; })
       .catch(() => caches.match(req, {ignoreSearch: false}).then(m => m || caches.match(req, {ignoreSearch: true}))));
   }
 });

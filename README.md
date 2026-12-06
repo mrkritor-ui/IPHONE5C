@@ -2,10 +2,12 @@
 
 A static photo site styled like the iPhone 5c (iOS 7) Photos app. GitHub is the backend; no build step, no server.
 
-* **Camera Roll grid** – white, 4 across, newest at the bottom, "314 Photos" footer. Loads tiny 360px thumbnails (~15 KB each) — the whole grid is ~5 MB instead of ~100 MB. Thumbnails/photos are cached on the device by a service worker, so repeat visits are instant.
-* **Photo viewer** – black background, swipe left/right (the finger drags the photo), pinch + double-tap zoom, tap to hide the bars, pull down to close, and the scrolling thumbnail **scrubber** at the bottom (drag it to fly through photos).
-* **Short share links** – the share button gives `https://<site>/s/<photo-id>`: a tiny page with an iMessage/WhatsApp preview that opens that photo. (Native share sheet on iPhone, link copied elsewhere.)
-* **Save** – the download button opens the iOS share sheet → *Save Image*.
+* **Camera Roll grid** – white, 4 across, newest at the bottom, "360 Photos" footer. Loads tiny 360px thumbnails (~15 KB each) — the whole grid is ~5 MB instead of ~100 MB. Photos are cached on the device by a service worker, so repeat visits are instant.
+* **Pinch the grid** to see more / fewer photos (2 → 12 across). The page itself never zooms. On a computer: `+` / `-` or ctrl+scroll.
+* **Fast scroll** – drag the handle on the right edge, or tap **Latest** to jump to the newest photos.
+* **Photo viewer** – black background, swipe left/right (the photo follows your finger), pinch / double-tap zoom with elastic edges and momentum, tap to hide the bars, pull down to close, and the scrolling thumbnail **scrubber** at the bottom (drag it to fly through photos).
+* **Select (anyone)** – tap photos, or **drag across them** to select a range; **Select All**; then **Save** → iPhone share sheet ("Save N Images") or a single `.zip` on a computer.
+* **Short share links** – the share button gives `https://<site>/s/<photo-id>`: a tiny page with an iMessage/WhatsApp preview that opens that photo.
 
 ## Uploading (from your iPhone, on the site)
 
@@ -16,7 +18,7 @@ First time only: **Admin settings** (bottom of the page) → paste a GitHub fine
 
 ## Deleting (admin only)
 
-**Select** → pick photos → trash → *Delete Photo*, or open a photo and tap the trash icon. Removes the photo, its thumbnail and share page and updates the manifest in one commit. Needs the PIN **and** the token on that device — nobody else can delete anything (GitHub enforces it via the token).
+Unlock admin first (**Upload** or **Admin settings** → PIN). Then **Select** → pick photos → the trash icon appears (admin only) → *Delete Photo*, or open a photo and tap the trash icon. Removes the photo, its thumbnail and share page and updates the manifest in one commit. Needs the PIN **and** the token on that device — nobody else can delete anything (GitHub enforces it via the token).
 
 ## Photos added another way
 

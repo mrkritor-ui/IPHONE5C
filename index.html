@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="iPhone 5c">
 <meta name="theme-color" content="#f8f8f8">
 <meta property="og:title" content="iPhone 5c">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=10">
 <script>
 /* start the manifest request before the app script even downloads */
 window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r.ok ? r.text() : null).catch(() => null);
@@ -26,12 +26,17 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
 <main id="grid"></main>
 <div id="count"></div>
 <div id="empty" class="hidden">No Photos</div>
+<div id="scrub" aria-hidden="true"><div id="scrubHandle"><span id="scrubBubble"></span></div></div>
+<button id="toLatest" class="hidden" type="button" aria-label="Jump to newest photos"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v11M2 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Latest</button>
 <div class="adminLink"><button id="setupAdmin" type="button">Admin settings</button></div>
 <input id="photoInput" type="file" accept="image/*" multiple hidden>
 
 <div id="selbar" class="toolbar hidden">
+  <button id="selSave" type="button" disabled aria-label="Save selected photos">
+    <svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 18V3M6 8l5-5 5 5M6 12H3v15h16V12h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
   <span></span>
-  <button id="selDelete" type="button" disabled aria-label="Delete">
+  <button id="selDelete" class="adminOnly" type="button" disabled aria-label="Delete (admin)">
     <svg width="24" height="26" viewBox="0 0 24 26"><path d="M4 7h16M9 7V4h6v3M6 7l1 15h10l1-15M10 11v8M14 11v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
 </div>
@@ -79,8 +84,12 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
   <div class="sheetGroup"><div id="sheetTitle"></div><button id="sheetOk" type="button" class="destructive"></button></div>
   <div class="sheetGroup"><button id="sheetCancel" type="button" class="bold">Cancel</button></div>
 </div></div>
+<div class="overlay hidden" id="errModal"><div class="alert">
+  <h2 id="errTitle"></h2><p id="errMsg"></p>
+  <div class="alertBtns"><button id="errCopy" type="button">Copy Details</button><button id="errOk" type="button" class="bold">OK</button></div>
+</div></div>
 <div id="toast" class="hidden"></div>
 
-<script src="app.js?v=6"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
