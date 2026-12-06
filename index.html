@@ -2,16 +2,85 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>iPhone 5c</title>
+<title>Camera Roll</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<link rel="stylesheet" href="style.css?v=5">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="iPhone 5c">
+<meta name="theme-color" content="#f8f8f8">
+<meta property="og:title" content="iPhone 5c">
+<link rel="stylesheet" href="style.css?v=6">
+<script>
+/* start the manifest request before the app script even downloads */
+window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r.ok ? r.text() : null).catch(() => null);
+</script>
 </head>
 <body>
-<header><div class="titlebar"><h1>iPhone 5c</h1><button class="uploadButton" id="uploadButton" type="button">Upload</button><input id="photoInput" type="file" accept="image/*" multiple></div><div class="subbar"><span id="uploadStatus">Photos</span><div id="modes"><button data-cols="6">Small</button><button data-cols="4" class="active">Medium</button><button data-cols="2">Large</button></div></div></header>
-<main id="grid"></main><div id="empty" class="hidden">No Photos</div>
-<div id="viewer" class="hidden"><button id="closeViewer">Done</button><img id="viewerImg" src="" alt=""></div>
-<div id="pinModal" class="hidden"><div class="modalCard"><h2>Upload Photos</h2><p>Enter the upload PIN.</p><input id="pinInput" inputmode="numeric" type="password" maxlength="4" placeholder="••••" autocomplete="off"><button id="pinButton" type="button">Continue</button><div id="pinStatus"></div></div></div>
-<div id="tokenModal" class="hidden"><div class="modalCard"><h2>Uploader Setup</h2><p>One-time setup. Paste your GitHub token. It stays on this device.</p><input id="tokenInput" type="password" autocomplete="off" placeholder="github_pat_…"><button id="saveToken" type="button">Save & Test</button><button id="cancelToken" class="secondary" type="button">Cancel</button><div id="tokenStatus"></div></div></div>
-<div class="uploaderLink"><button id="setupUploader" type="button">Uploader settings</button></div>
-<script src="app.js?v=5"></script>
-</body></html>
+
+<header class="navbar" id="nav">
+  <button class="navbtn" id="btnUpload" type="button">Upload</button>
+  <h1 id="navTitle">Camera Roll</h1>
+  <button class="navbtn right" id="btnSelect" type="button">Select</button>
+  <div id="progress"></div>
+</header>
+
+<main id="grid"></main>
+<div id="count"></div>
+<div id="empty" class="hidden">No Photos</div>
+<div class="adminLink"><button id="setupAdmin" type="button">Admin settings</button></div>
+<input id="photoInput" type="file" accept="image/*" multiple hidden>
+
+<div id="selbar" class="toolbar hidden">
+  <span></span>
+  <button id="selDelete" type="button" disabled aria-label="Delete">
+    <svg width="24" height="26" viewBox="0 0 24 26"><path d="M4 7h16M9 7V4h6v3M6 7l1 15h10l1-15M10 11v8M14 11v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </button>
+</div>
+
+<!-- photo viewer (black, like iOS) -->
+<div id="viewer" class="hidden">
+  <div id="pager"></div>
+  <header class="navbar dark vtop">
+    <button class="navbtn back" id="vBack" type="button">
+      <svg width="13" height="22" viewBox="0 0 13 22"><path d="M11 1.5 2 11l9 9.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Camera Roll</span>
+    </button>
+    <h1 id="vTitle"></h1>
+    <span></span>
+  </header>
+  <footer class="vbottom">
+    <div id="strip"></div>
+    <div class="toolbar dark">
+      <button id="vShare" type="button" aria-label="Share link">
+        <svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 18V3M6 8l5-5 5 5M6 12H3v15h16V12h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="vSave" type="button" aria-label="Save photo">
+        <svg width="26" height="26" viewBox="0 0 26 26"><path d="M13 3v14M7 12l6 6 6-6M4 21h18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button id="vTrash" type="button" aria-label="Delete" class="adminOnly">
+        <svg width="24" height="26" viewBox="0 0 24 26"><path d="M4 7h16M9 7V4h6v3M6 7l1 15h10l1-15M10 11v8M14 11v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </footer>
+</div>
+
+<!-- iOS-style alerts -->
+<div class="overlay hidden" id="pinModal"><div class="alert">
+  <h2>Admin PIN</h2><p>Enter the PIN to upload or delete photos.</p>
+  <input id="pinInput" inputmode="numeric" type="password" maxlength="4" placeholder="••••" autocomplete="off">
+  <div id="pinStatus"></div>
+  <div class="alertBtns"><button id="pinCancel" type="button">Cancel</button><button id="pinButton" type="button" class="bold">OK</button></div>
+</div></div>
+<div class="overlay hidden" id="tokenModal"><div class="alert">
+  <h2>Admin Setup</h2><p>One-time: paste your GitHub token. It stays on this device only.</p>
+  <input id="tokenInput" type="password" autocomplete="off" placeholder="github_pat_…">
+  <div id="tokenStatus"></div>
+  <div class="alertBtns"><button id="cancelToken" type="button">Cancel</button><button id="saveToken" type="button" class="bold">Save</button></div>
+</div></div>
+<div class="overlay hidden" id="sheetWrap"><div class="sheet">
+  <div class="sheetGroup"><div id="sheetTitle"></div><button id="sheetOk" type="button" class="destructive"></button></div>
+  <div class="sheetGroup"><button id="sheetCancel" type="button" class="bold">Cancel</button></div>
+</div></div>
+<div id="toast" class="hidden"></div>
+
+<script src="app.js?v=6"></script>
+</body>
+</html>

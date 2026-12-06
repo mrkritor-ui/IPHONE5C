@@ -1,32 +1,37 @@
-# party cam 📸
+# iPhone 5c — party cam 📸
 
-Dump photos straight into the repo root (from your phone or a laptop), push, and they get auto-sorted into `/photos` and show up in a grid on the site.
-Tap a photo to go fullscreen and swipe left/right through them.
-Pinch on the grid to make it denser or wider instead of the phone zooming the page — or just tap tight / normal / wide.
+A static photo site styled like the iPhone 5c (iOS 7) Photos app. GitHub is the backend; no build step, no server.
 
-## setup (one time)
+* **Camera Roll grid** – white, 4 across, newest at the bottom, "314 Photos" footer. Loads tiny 360px thumbnails (~15 KB each) — the whole grid is ~5 MB instead of ~100 MB. Thumbnails/photos are cached on the device by a service worker, so repeat visits are instant.
+* **Photo viewer** – black background, swipe left/right (the finger drags the photo), pinch + double-tap zoom, tap to hide the bars, pull down to close, and the scrolling thumbnail **scrubber** at the bottom (drag it to fly through photos).
+* **Short share links** – the share button gives `https://<site>/s/<photo-id>`: a tiny page with an iMessage/WhatsApp preview that opens that photo. (Native share sheet on iPhone, link copied elsewhere.)
+* **Save** – the download button opens the iOS share sheet → *Save Image*.
 
-1. Create a new GitHub repo and push this folder to it.
-2. In the repo: **Settings → Pages → Build and deployment → Source: Deploy from a branch → Branch: `main` / root**.
-3. Wait a minute, then visit `https://<your-username>.github.io/<repo-name>/`.
+## Uploading (from your iPhone, on the site)
 
-## using it
+1. Open the site → **Upload** → enter the admin PIN → pick photos from your camera roll.
+2. The phone compresses each one (max 1800px JPEG, ~300–500 KB, plus a thumbnail) and sends everything as **one commit**. They appear in the grid immediately.
 
-1. In the GitHub repo (root, not inside any folder), tap **Add file → Upload files** and pick photos straight from your camera roll.
-2. Commit to `main`.
-3. A GitHub Action automatically sweeps any loose photos into `photos/`, rebuilds `photos.json` (newest first), and commits both.
-4. Refresh the site — new photos are in the grid.
+First time only: **Admin settings** (bottom of the page) → paste a GitHub fine-grained token with *Contents: read & write* on this repo. It's stored only on that device.
 
-That's it. No build step, no framework, no server, no need to ever navigate into the `photos/` folder — just static files + one small Action.
+## Deleting (admin only)
 
-## from your iPhone
+**Select** → pick photos → trash → *Delete Photo*, or open a photo and tap the trash icon. Removes the photo, its thumbnail and share page and updates the manifest in one commit. Needs the PIN **and** the token on that device — nobody else can delete anything (GitHub enforces it via the token).
 
-The GitHub app itself doesn't support uploading files to a repo — use **Safari** (or Chrome) instead:
+## Photos added another way
 
-1. Go to `github.com` → your repo (stay at the root — don't open the `photos/` folder, mobile Safari's upload button is unreliable inside subfolders).
-2. Tap **Add file → Upload files**.
-3. Pick photos straight from your camera roll (multiple at once).
-4. Scroll down, add a commit message, tap **Commit changes**.
-5. Refresh the site in ~30 seconds — the Action moves the photos into `/photos` and rebuilds the manifest automatically.
+Dropping files in the repo root (e.g. GitHub website → *Add file → Upload files*) still works: the `organise photos` Action runs `scripts/build.py`, which compresses them, moves them into `photos/`, and makes the thumbnails, share pages and `photos/photos.json`. You can also run `python3 scripts/build.py` locally (needs Pillow).
 
-Tip: Share icon → **Add to Home Screen** on that repo page gives you a one-tap shortcut that feels like a dedicated upload app.
+## Setup (one time)
+
+Repo **Settings → Pages → Deploy from a branch → `main` / root**, then visit `https://<user>.github.io/<repo>/`.
+
+## Layout
+
+| path | what |
+| --- | --- |
+| `photos/` | compressed full-size photos + `photos.json` manifest (newest first, with dimensions) |
+| `thumbs/` | 360px square thumbnails |
+| `s/` | per-photo short-link pages |
+| `scripts/build.py` | generates all of the above |
+| `sw.js` | offline/device cache |

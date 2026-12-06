@@ -8,42 +8,28 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: organise-photos
+  cancel-in-progress: false
+
 jobs:
   organise:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Ensure photos folder exists
-        run: mkdir -p photos
+      - name: Install Pillow
+        run: pip install --quiet pillow
 
-      - name: Move uploaded images into photos
-        shell: bash
-        run: |
-          shopt -s nullglob nocaseglob
-          for f in *.jpg *.jpeg *.png *.webp *.gif; do
-            [ -f "$f" ] || continue
-            mv "$f" "photos/$(basename "$f")"
-          done
+      # Sweeps loose photos (e.g. uploaded via the GitHub website) into photos/,
+      # compresses them, and makes thumbs/, s/ share pages and photos/photos.json.
+      # Photos uploaded from the site itself already have all of this: a no-op.
+      - name: Build thumbnails, share pages and manifest
+        env:
+          SITE_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: python3 scripts/build.py
 
-      - name: Generate photo manifest
-        shell: bash
-        run: |
-          cd photos
-          python3 - <<'PY'
-          import json
-          from pathlib import Path
-
-          extensions = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
-          files = [p.name for p in Path('.').iterdir() if p.is_file() and p.suffix.lower() in extensions]
-          files.sort(key=lambda n: Path(n).stat().st_mtime, reverse=True)
-          Path('photos.json').write_text(json.dumps(files, ensure_ascii=False), encoding='utf-8')
-          PY
-
-      - name: Commit organised photos
+      - name: Commit changes
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "chore: organise uploaded photos"
-          file_pattern: "photos/*"
