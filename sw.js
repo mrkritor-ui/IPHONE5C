@@ -1,5 +1,5 @@
 /* Cache photos on the device: thumbs + full images are immutable (unique names), so cache-first. */
-const IMG = 'img-v1', SHELL = 'shell-v14', MAX_IMGS = 700;
+const IMG = 'img-v1', SHELL = 'shell-v15', MAX_IMGS = 700;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil((async () => {

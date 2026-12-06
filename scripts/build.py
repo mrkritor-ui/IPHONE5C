@@ -12,6 +12,7 @@ keeps its order (new photos go on top). Safe to run on every push.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from urllib.parse import quote
@@ -75,6 +76,25 @@ def sig_dist(a, b):
     return sum(abs(x - y) for x, y in zip(a, b)) / len(a)
 
 
+def title_key(name):
+    """The basic duplicate rule (same as titleKey() in app.js): extension and a ' (1)' / ' copy' tail are ignored."""
+    t = re.sub(r"\.[^.]+$", "", name)
+    return re.sub(r"\s*(\(\d+\)|copy( \d+)?)\s*$", "", t, flags=re.I).strip().lower()
+
+
+def is_camera_title(t):  # IMG_0748-style only; 'FullSizeRender' / 'image' are shared by many different photos
+    return re.search(r"\d{4}", t) is not None
+
+
+def library_titles(ids):
+    out = set()
+    for i in ids:
+        t = title_key(i)
+        out.add(t)
+        out.add(re.sub(r"-[a-z0-9]{4}$", "", t))
+    return out
+
+
 def find_dup(h, im, hashes):
     """id of a photo already in the library that is the same picture as `im`, else None."""
     mine = None
@@ -103,10 +123,16 @@ def sweep_loose(hashes):
     """Move loose root images into photos/, compressing anything big. A photo that is already in the
     library (same picture, any size/name) is ignored and deleted instead of being added again."""
     swept = []
+    titles = library_titles([q.stem for q in PHOTOS.iterdir()] + list(hashes))
     for f in sorted(ROOT.iterdir()):
         if not f.is_file() or f.suffix.lower() not in EXT:
             continue
         stem = f.stem
+        key = title_key(f.name)
+        if is_camera_title(key) and key in titles:  # same title = a copy: no go
+            f.unlink()
+            print(f"duplicate ignored: {f.name} has the same title as a photo already in the library")
+            continue
         try:
             im = open_upright(f).convert("RGB")
         except Exception as e:  # unreadable file: leave it alone
@@ -128,6 +154,8 @@ def sweep_loose(hashes):
         im.save(dest, "JPEG", quality=FULL_Q, optimize=True)
         f.unlink()
         hashes[dest.stem] = dhash(im)
+        if is_camera_title(key):
+            titles.add(key)
         swept.append(dest.name)
         print(f"swept {f.name} -> photos/{dest.name}")
     return swept

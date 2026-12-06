@@ -17,7 +17,9 @@ A static photo site styled like the iPhone 5c (iOS 7) Photos app. GitHub is the 
 First time only: **Admin settings** (bottom of the page) → paste a GitHub fine-grained token with *Contents: read & write* on this repo. It's stored only on that device.
 
 ### Duplicates are ignored
-Every photo gets a "looks-like" fingerprint (`photos/hashes.json`). If you add a photo that is already in the Camera Roll — same picture, even re-saved, resized or renamed — it is skipped and you're told which ones. Genuinely different shots (even near-identical burst photos) are kept: a close pixel comparison confirms a match before anything is dropped. Same rule for photos dropped in via the GitHub website. Delete a photo and you can upload it again.
+**Same title = a copy = no go.** A photo whose title matches one already in the Camera Roll is skipped, and you're told which. `IMG_0748.HEIC`, `IMG_0748.jpg` and `IMG_0748 (1).jpg` (what a browser calls a second download) all count as the same title; our own `-ab12` id suffix is ignored too. Only camera-style titles (with a 4-digit number, like `IMG_0748`) are matched this way: generic names such as `FullSizeRender` are shared by many different photos.
+
+As a backup, every photo also has a "looks-like" fingerprint (`photos/hashes.json`), so the same picture under a *different* name (re-saved, resized, renamed) is skipped too. Genuinely different shots, even near-identical burst photos, are kept. Same rules for photos dropped in via the GitHub website. Delete a photo and you can upload it again.
 
 ## Deleting (admin only)
 

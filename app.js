@@ -1007,6 +1007,13 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
    luma -> area-average to 17x16 -> 256 bits, bit = (left - right) > 1. Survives resizing / re-compression. */
 const DUP_CANDIDATE_BITS = 24;          // fingerprint distance under which two photos are only *candidates* for being the same picture
 const DUP_PIXEL_MAD = 0.03;             // ...confirmed by comparing pixels: same photo ~0.015, even burst shots >= 0.06
+
+/* The basic rule: a copy has the same TITLE as the photo that is already there ("IMG_0748 (1).jpg" == "IMG_0748-ab12.jpg").
+   Extension, a " (1)" / " copy" tail and our own random "-ab12" id suffix are ignored. Only camera-style titles (IMG_0748) count:
+   generic ones like "FullSizeRender" or "image" are shared by lots of different photos, those go by the picture check below. */
+const titleKey = n => n.replace(/\.[^.]+$/, '').replace(/\s*(\(\d+\)|copy( \d+)?)\s*$/i, '').trim().toLowerCase();
+const isCameraTitle = t => /\d{4}/.test(t);
+const libraryTitles = ids => { const s = new Set(); for (const id of ids) { const t = titleKey(id); s.add(t); s.add(t.replace(/-[a-z0-9]{4}$/, '')); } return s; };
 function dhash(cv) {
   const w = cv.width, h = cv.height, px = cv.getContext('2d').getImageData(0, 0, w, h).data;
   const xs = Array.from({length: 18}, (_, i) => Math.floor(i * w / 17)), ys = Array.from({length: 17}, (_, i) => Math.floor(i * h / 16));
@@ -1143,16 +1150,20 @@ photoInput.onchange = async () => {
   try {
     status('Checking for duplicates…', 0.02);
     known = await fetchHashes();
+    const titles = libraryTitles([...Object.keys(known), ...raw.map(e => stem(e.n)), ...Object.keys(local)]);
     for (let b = 0; b < total; b += BATCH) {
       const ok = [];
       for (const f of files.slice(b, b + BATCH)) {                      // one at a time: a 12MP decode is ~50MB
         status(`Compressing ${files.indexOf(f) + 1}/${total}…`, files.indexOf(f) / total * 0.4);
+        const key = titleKey(f.name), byTitle = isCameraTitle(key);
+        if (byTitle && titles.has(key)) { note(`duplicate title ${f.name}`); dups.push({name: f.name, of: key}); continue; }   // same title = a copy: no go
         try {
           const r = await compress(f);
           const twin = await findDuplicate(r, known, session);       // already in the Camera Roll (or picked twice)? ignore it
           if (twin) { note(`duplicate ${f.name} == ${twin}`); dups.push({name: f.name, of: twin}); continue; }
           session.push({id: '?', hash: r.hash, sig: r.sig, r});
           before += f.size; after += r.full.size + r.thumb.size; ok.push({...r, name: f.name});
+          if (byTitle) titles.add(key);                                  // picked twice in one go ("IMG_0748" + "IMG_0748 (1)")
         }
         catch (e) { note(`skip ${f.name}: ${e.message}`); skipped.push({name: f.name, b}); }
       }
