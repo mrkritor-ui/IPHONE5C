@@ -67,26 +67,27 @@ async function loadPhotos(first = true) {
     if (Array.isArray(cached)) setPhotos(cached, true);            // instant paint from last visit
   }
   lastLoad = Date.now();
-  let text = null;
+  const asList = t => { try { const j = JSON.parse(t); return Array.isArray(j) ? j : null; } catch { return null; } };
+  let j = null;
   if (getToken()) {                                                 // admin device: ask GitHub directly, so a just-made change shows instantly
     try {
       const r = await fetch(`${API}/repos/${REPO}/contents/photos/photos.json?ref=${BRANCH}`, {headers: ghHeaders(null, {Accept: 'application/vnd.github.raw+json'}), cache: 'no-store'});
-      if (r.ok) text = await r.text();
+      if (r.ok) j = asList(await r.text());
     } catch {}
   }
-  if (!text) {
-    try { text = await ((first && window.__manifest) || fetch(`photos/photos.json?t=${Date.now()}`, {cache: 'no-store'}).then(r => r.ok ? r.text() : null)); } catch {}
+  if (!j) {                                                         // everyone else (or GitHub unreachable / odd answer): the published site
+    try { j = asList(await ((first && window.__manifest) || fetch(`photos/photos.json?t=${Date.now()}`, {cache: 'no-store'}).then(r => r.ok ? r.text() : null))); } catch {}
+    if (!j && first && window.__manifest === null) { try { const r = await fetch(`photos/photos.json?t=${Date.now()}`, {cache: 'no-store'}); if (r.ok) j = asList(await r.text()); } catch {} }
   }
   window.__manifest = null;
-  try {
-    const j = JSON.parse(text);
-    if (!Array.isArray(j)) throw 0;
-    const dead = tombs(), live = new Set(j.map(e => stem(typeof e === 'string' ? e : e.n)));
+  if (j) {
+    const nameOf = e => stem(typeof e === 'string' ? e : e.n);
+    const dead = tombs(), live = new Set(j.map(nameOf));
     let t = false; for (const id in dead) if (!live.has(id)) { delete dead[id]; t = true; }     // server no longer lists it: tombstone served its purpose
     if (t) saveTombs(dead);
-    localStorage.setItem(MANIFEST_KEY, JSON.stringify(j.filter(e => !dead[stem(typeof e === 'string' ? e : e.n)])));
+    try { localStorage.setItem(MANIFEST_KEY, JSON.stringify(j.filter(e => !dead[nameOf(e)]))); } catch {}
     setPhotos(j, first && !Array.isArray(cached));
-  } catch { if (first && !Array.isArray(cached)) setPhotos([], true); }
+  } else if (first && !Array.isArray(cached)) setPhotos([], true);
   if (first) hashDone = true;
 }
 addEventListener('pageshow', e => { if (e.persisted && !busyUploading) loadPhotos(false); });   // iOS restoring the page from memory
