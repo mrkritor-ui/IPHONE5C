@@ -2,7 +2,9 @@
 /* iPhone 5c Photos — static site, GitHub is the backend. */
 
 const REPO = 'mrkritor-ui/IPHONE5C', BRANCH = 'main', API = 'https://api.github.com';
-const TOKEN_KEY = 'iphone5c_github_token_v2', MANIFEST_KEY = 'iphone5c_manifest_v6', PIN = '1234';
+const TOKEN_KEY = 'iphone5c_github_token_v2', MANIFEST_KEY = 'iphone5c_manifest_v6';
+const PIN_HASH = '4767a6daa6f6894e19d3d467fddefde630b7571bfbf736e4eff83fa06fbd0f59';          // sha256('iphone5c:' + pin) - the PIN itself is not in the source
+const SELECT_NEEDS_ADMIN = false;       // true = only the admin can even enter Select mode (Save + Delete)
 const FULL_MAX = 1800, FULL_Q = 0.8, THUMB_PX = 360, THUMB_Q = 0.72;
 const BASE = new URL('./', location.href).href;           // e.g. https://user.github.io/IPHONE5C/
 
@@ -465,6 +467,7 @@ async function openViewer(i, noPush) {
   if (ph0 && ph0.decode) { try { await Promise.race([ph0.decode(), sleep(160)]); } catch {} }
   if (!V.open) return;
   viewer.style.visibility = '';
+  setTimeout(() => { if (V.open && !V.closing) document.body.classList.add('viewing'); }, 340);   // nothing of the grid peeks through once open
   viewer.animate({backgroundColor: ['rgba(0,0,0,0)', '#000']}, {duration: 280, easing: 'ease-out'});
   viewer.querySelectorAll('.vtop,.vbottom').forEach(b => b.animate({opacity: [0, 1]}, {duration: 280}));
   if (from) zwOf(slides[1]).animate([from, {transform: 'none', clipPath: 'inset(0px 0px 0px 0px)'}], {duration: 320, easing: EASE});
@@ -474,6 +477,7 @@ async function openViewer(i, noPush) {
 function closeViewer(fromPop) {
   if (!V.open || V.closing) return;
   V.closing = true;
+  document.body.classList.remove('viewing');
   finishAnim(); clearTimeout(V.at);
   const i = V.i, p = list[i];
   resetZoom();
@@ -640,7 +644,13 @@ document.addEventListener('keydown', e => {
 });
 addEventListener('resize', () => {
   applyCols();
-  if (V.open) { V.W = viewer.clientWidth; V.H = viewer.clientHeight; showAt(V.i); }
+  if (!V.open) return;
+  const W = viewer.clientWidth, H = viewer.clientHeight;
+  if (W === V.W && H === V.H) return;
+  const toolbarOnly = W === V.W && Math.abs(H - V.H) < 140;          // Safari's address bar collapsing, not a rotation
+  V.W = W; V.H = H;
+  if (toolbarOnly && Z.s > 1.01) { clampZ(); applyZ(false); layout(); } else showAt(V.i);
+  updateScrub();
 });
 
 /* pinch should only ever zoom the PHOTO, never the whole page */
@@ -755,18 +765,43 @@ const pinModal = $('pinModal'), pinInput = $('pinInput'), pinStatus = $('pinStat
 const tokenModal = $('tokenModal'), tokenInput = $('tokenInput'), tokenStatus = $('tokenStatus');
 
 function refreshAdmin() { document.body.classList.toggle('admin', unlocked && !!getToken()); }
+const sha256 = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+let pinGood = false, pinFails = 0, pinLockUntil = 0;
+pinInput.oninput = async () => {                // hash while typing, so the OK tap can stay synchronous (iOS needs that for the file picker)
+  pinGood = false;
+  const v = pinInput.value.trim();
+  if (v.length === 4) pinGood = (await sha256('iphone5c:' + v)) === PIN_HASH;
+};
 function showPin(ok) {
-  pinInput.value = ''; pinStatus.textContent = '';
+  pinInput.value = ''; pinStatus.textContent = ''; pinGood = false;
   pinModal.classList.remove('hidden'); setTimeout(() => pinInput.focus(), 80);
   $('pinCancel').onclick = () => pinModal.classList.add('hidden');
   $('pinButton').onclick = () => {
-    if (pinInput.value.trim() !== PIN) { pinStatus.textContent = 'Wrong PIN.'; pinInput.select(); return; }
+    const wait = Math.ceil((pinLockUntil - Date.now()) / 1000);
+    if (wait > 0) { pinStatus.textContent = `Too many tries. Wait ${wait}s.`; return; }
+    if (!pinGood) {
+      if (++pinFails >= 5) { pinFails = 0; pinLockUntil = Date.now() + 60000; pinStatus.textContent = 'Too many tries. Wait 60s.'; }
+      else pinStatus.textContent = 'Wrong PIN.';
+      pinInput.select(); return;
+    }
+    pinFails = 0;
     pinModal.classList.add('hidden');
     unlocked = true; sessionStorage.setItem('iphone5c_unlocked', '1');
     ok();                                   // run synchronously so the file picker still counts as a tap
   };
 }
 pinInput.onkeydown = e => { if (e.key === 'Enter') $('pinButton').click(); };
+
+/* "admin" = knows the PIN AND holds a GitHub token that can really write to this repo (GitHub is the real gatekeeper) */
+let adminVerified = false;
+async function verifyAdmin() {
+  if (adminVerified) return true;
+  const r = await fetch(`${API}/repos/${REPO}`, {headers: ghHeaders()});
+  if (!r.ok) return false;
+  const j = await r.json();
+  if (j.permissions && j.permissions.push === false) return false;     // token can only read
+  return (adminVerified = true);
+}
 function showToken(note) {
   tokenInput.value = getToken();
   tokenStatus.textContent = note || (getToken() ? 'Token saved on this phone.' : 'Paste your GitHub token once.');
@@ -781,7 +816,9 @@ $('saveToken').onclick = async () => {
   try {
     const r = await fetch(`${API}/repos/${REPO}`, {headers: ghHeaders(t)});
     if (!r.ok) { let j = {}; try { j = await r.json(); } catch {} throw Error(`Token check failed (${r.status}): ${j.message || 'rejected'}`); }
-    localStorage.setItem(TOKEN_KEY, t); refreshAdmin();
+    const info = await r.json();
+    if (info.permissions && info.permissions.push === false) throw Error('That token can only read. It needs “Contents: Read and write”.');
+    localStorage.setItem(TOKEN_KEY, t); adminVerified = false; refreshAdmin();
     tokenStatus.textContent = 'Saved. Tap again to continue.';
     setTimeout(() => tokenModal.classList.add('hidden'), 900);
   } catch (e) { tokenStatus.textContent = e.message; }
@@ -859,7 +896,7 @@ async function pool(items, n, fn) {
 
 /* files: [{path, blob}|{path, text}], removes: [path], mutate(manifestEntries) -> entries.
    Only binary files need their own request (text goes inline in the tree), so a batch of N photos = N*2 + ~6 requests. */
-async function commitChanges({files = [], removes = [], mutate, message, onBlob}) {
+async function commitChanges({files = [], removes = [], mutate, mutateHashes, message, onBlob}) {
   const entries = [];
   const bins = files.filter(f => f.blob);
   const shas = await pool(bins, 2, async f => {
@@ -885,9 +922,20 @@ async function commitChanges({files = [], removes = [], mutate, message, onBlob}
       if (mr.ok) cur = JSON.parse(await mr.text()).map(e => typeof e === 'string' ? {n: e} : e);
     } catch (e) { note(`manifest read failed ${e.message}`); }
     const next = mutate(cur).map(e => ({n: e.n, w: e.w || 0, h: e.h || 0}));
+    const extra = [{path: 'photos/photos.json', mode: '100644', type: 'blob', content: JSON.stringify(next)}];
+    if (mutateHashes) {
+      let hc = {};
+      try {
+        const hr = await fetch(`${API}/repos/${REPO}/contents/photos/hashes.json?ref=${head}`, {headers: ghHeaders(null, {Accept: 'application/vnd.github.raw+json'})});
+        if (hr.ok) hc = JSON.parse(await hr.text());
+      } catch (e) { note(`hashes read failed ${e.message}`); }
+      const hn = mutateHashes(hc), sorted = {};
+      Object.keys(hn).sort().forEach(k => { sorted[k] = hn[k]; });
+      extra.push({path: 'photos/hashes.json', mode: '100644', type: 'blob', content: JSON.stringify(sorted)});
+    }
     const tree = await gh(`/repos/${REPO}/git/trees`, 'POST', {
       base_tree: commit.tree.sha,
-      tree: [...entries, {path: 'photos/photos.json', mode: '100644', type: 'blob', content: JSON.stringify(next)}, ...rm]});
+      tree: [...entries, ...extra, ...rm]});
     const nc = await gh(`/repos/${REPO}/git/commits`, 'POST', {message, tree: tree.sha, parents: [head]});
     try { await gh(`/repos/${REPO}/git/refs/heads/${BRANCH}`, 'PATCH', {sha: nc.sha, force: false}); return next; }
     catch (e) { if (e.status !== 422 && e.status !== 409) throw e; note('branch moved, retrying'); await sleep(400 * (attempt + 1)); }   // someone else pushed
@@ -911,6 +959,77 @@ const toBlob = (c, q) => new Promise(r => c.toBlob(b => r(b || dataUrlToBlob(c.t
 const toB64 = blob => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result.split(',')[1]); f.onerror = () => rej(Error('could not read photo')); f.readAsDataURL(blob); });
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 
+/* "Looks like" fingerprint, for refusing duplicates. MUST match dhash() in scripts/build.py:
+   luma -> area-average to 17x16 -> 256 bits, bit = (left - right) > 1. Survives resizing / re-compression. */
+const DUP_CANDIDATE_BITS = 24;          // fingerprint distance under which two photos are only *candidates* for being the same picture
+const DUP_PIXEL_MAD = 0.03;             // ...confirmed by comparing pixels: same photo ~0.015, even burst shots >= 0.06
+function dhash(cv) {
+  const w = cv.width, h = cv.height, px = cv.getContext('2d').getImageData(0, 0, w, h).data;
+  const xs = Array.from({length: 18}, (_, i) => Math.floor(i * w / 17)), ys = Array.from({length: 17}, (_, i) => Math.floor(i * h / 16));
+  const g = new Array(17 * 16);
+  for (let cy = 0; cy < 16; cy++) for (let cx = 0; cx < 17; cx++) {
+    let sum = 0, n = 0;
+    for (let y = ys[cy]; y < ys[cy + 1]; y++) {
+      let o = (y * w + xs[cx]) * 4;
+      for (let x = xs[cx]; x < xs[cx + 1]; x++, o += 4) { sum += (px[o] * 19595 + px[o + 1] * 38470 + px[o + 2] * 7471 + 32768) >> 16; n++; }
+    }
+    g[cy * 17 + cx] = Math.round(sum / n);
+  }
+  let hex = '';
+  for (let y = 0; y < 16; y++) {
+    let nib = 0, c = 0;
+    for (let x = 0; x < 16; x++) { nib = (nib << 1) | (g[y * 17 + x] - g[y * 17 + x + 1] > 1 ? 1 : 0); if (++c === 4) { hex += nib.toString(16); nib = 0; c = 0; } }
+  }
+  return hex;
+}
+const POP = [0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4];
+function hamming(a, b) { let d = 0; for (let i = 0; i < a.length; i++) d += POP[parseInt(a[i], 16) ^ parseInt(b[i], 16)]; return d; }
+/* 32x32 zero-mean/unit-variance luma of the (square) thumbnail: the pixel-level "same picture?" check */
+const sigCv = document.createElement('canvas'); sigCv.width = sigCv.height = 32;
+function sigOf(src) {
+  const x = sigCv.getContext('2d', {willReadFrequently: true});
+  x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, 32, 32);
+  const d = x.getImageData(0, 0, 32, 32).data, g = new Float64Array(1024);
+  let m = 0;
+  for (let i = 0; i < 1024; i++) { g[i] = d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114; m += g[i]; }
+  m /= 1024;
+  let v = 0; for (let i = 0; i < 1024; i++) v += (g[i] - m) ** 2;
+  const sd = Math.sqrt(v / 1024) || 1;
+  for (let i = 0; i < 1024; i++) g[i] = (g[i] - m) / sd;
+  return g;
+}
+function sigDist(a, b) { let s = 0; for (let i = 0; i < 1024; i++) s += Math.abs(a[i] - b[i]); return s / 1024; }
+
+const storedSigs = {};
+async function storedSig(id) {                          // signature of a photo that is already in the library (its thumbnail)
+  if (storedSigs[id]) return storedSigs[id];
+  try {
+    const url = local[id] ? local[id].thumb : `thumbs/${enc(id)}.jpg`;
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    return (storedSigs[id] = sigOf(await createImageBitmap(await r.blob())));
+  } catch { return null; }
+}
+/* id of the photo this one duplicates (already in the library, or earlier in this same upload), else null */
+async function findDuplicate(r, known, session) {
+  for (const id in known) {
+    const bits = hamming(r.hash, known[id]);
+    if (bits > DUP_CANDIDATE_BITS) continue;
+    const s = await storedSig(id);
+    if (s ? sigDist(r.sig, s) <= DUP_PIXEL_MAD : bits <= 3) return id;
+  }
+  for (const o of session) if (hamming(r.hash, o.hash) <= DUP_CANDIDATE_BITS && sigDist(r.sig, o.sig) <= DUP_PIXEL_MAD) return o.id;
+  return null;
+}
+async function fetchHashes() {                          // fresh copy from GitHub (other people may have uploaded meanwhile)
+  try {
+    const r = await fetch(`${API}/repos/${REPO}/contents/photos/hashes.json?ref=${BRANCH}`, {headers: ghHeaders(null, {Accept: 'application/vnd.github.raw+json'})});
+    if (r.ok) return JSON.parse(await r.text());
+    note(`hashes.json -> ${r.status}`);
+  } catch (e) { note(`hashes.json failed ${e.message}`); }
+  return {};
+}
+
 /* <img> applies the EXIF rotation everywhere; createImageBitmap is only the fallback */
 async function decode(file) {
   const u = URL.createObjectURL(file), im = new Image();
@@ -921,7 +1040,9 @@ async function decode(file) {
     return {src: im, w: im.naturalWidth, h: im.naturalHeight, free() { im.src = BLANK; URL.revokeObjectURL(u); }};
   } catch (e) {
     im.src = BLANK; URL.revokeObjectURL(u);
-    const bm = await createImageBitmap(file);             // last resort
+    let bm;                                                // huge photo (48MP) or odd format: let the browser shrink while decoding
+    try { bm = await createImageBitmap(file, {resizeWidth: 2400, resizeQuality: 'medium'}); }
+    catch { bm = await createImageBitmap(file); }
     return {src: bm, w: bm.width, h: bm.height, free() { bm.close && bm.close(); }};
   }
 }
@@ -937,6 +1058,7 @@ async function compress(file) {
     x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
     x.imageSmoothingQuality = 'high';
     x.drawImage(d.src, 0, 0, w, h);
+    const hash = dhash(cvFull);
     const full = await toBlob(cvFull, FULL_Q);
     // thumb is cut from the already-small canvas (cheap, and no second decode of the huge original)
     const sq = Math.min(w, h);
@@ -944,9 +1066,10 @@ async function compress(file) {
     const tx = cvThumb.getContext('2d', {alpha: false});
     tx.imageSmoothingQuality = 'high';
     tx.drawImage(cvFull, (w - sq) / 2, (h - sq) / 2, sq, sq, 0, 0, THUMB_PX, THUMB_PX);
+    const sig = sigOf(cvThumb);
     const thumb = await toBlob(cvThumb, THUMB_Q);
     if (!full || !full.size || !thumb || !thumb.size) throw Error('compression produced nothing');
-    return {full, thumb, w, h};
+    return {full, thumb, w, h, hash, sig};
   } finally {
     d.free();
     cvFull.width = cvFull.height = cvThumb.width = cvThumb.height = 1;   // release canvas memory (iOS is stingy)
@@ -968,21 +1091,30 @@ photoInput.onchange = async () => {
   btnUpload.disabled = true; btnSelect.disabled = true; busyUploading = true;
   let wake = null;
   try { wake = navigator.wakeLock && await navigator.wakeLock.request('screen'); } catch {}   // keep the screen on while uploading
-  const total = files.length, skipped = [];
+  const total = files.length, skipped = [], dups = [], session = [];
   let uploaded = 0, before = 0, after = 0;
+  let known = {};
   waitNote = s => status(`GitHub is busy — waiting ${s}s…`, null);
   note(`upload start: ${total} files`);
   try {
+    status('Checking for duplicates…', 0.02);
+    known = await fetchHashes();
     for (let b = 0; b < total; b += BATCH) {
       const ok = [];
       for (const f of files.slice(b, b + BATCH)) {                      // one at a time: a 12MP decode is ~50MB
-        status(`Compressing ${b + ok.length + skipped.filter(s => s.b === b).length + 1}/${total}…`, (b + ok.length) / total * 0.4);
-        try { const r = await compress(f); before += f.size; after += r.full.size + r.thumb.size; ok.push({...r, name: f.name}); }
+        status(`Compressing ${files.indexOf(f) + 1}/${total}…`, files.indexOf(f) / total * 0.4);
+        try {
+          const r = await compress(f);
+          const twin = await findDuplicate(r, known, session);       // already in the Camera Roll (or picked twice)? ignore it
+          if (twin) { note(`duplicate ${f.name} == ${twin}`); dups.push({name: f.name, of: twin}); continue; }
+          session.push({id: '?', hash: r.hash, sig: r.sig, r});
+          before += f.size; after += r.full.size + r.thumb.size; ok.push({...r, name: f.name});
+        }
         catch (e) { note(`skip ${f.name}: ${e.message}`); skipped.push({name: f.name, b}); }
       }
       if (!ok.length) continue;
       const taken = new Set([...raw.map(e => stem(e.n)), ...Object.keys(local)]);
-      const adds = [], entries = [], locals = {};
+      const adds = [], entries = [], locals = {}, newHashes = {};
       for (const r of ok) {
         const base = (r.name.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_-]+/g, '_') || 'photo').slice(0, 40);
         let id; do { id = `${base}-${Math.random().toString(36).slice(2, 6)}`; } while (taken.has(id));
@@ -990,6 +1122,8 @@ photoInput.onchange = async () => {
         const n = id + '.jpg';
         adds.push({path: `photos/${n}`, blob: r.full}, {path: `thumbs/${id}.jpg`, blob: r.thumb}, {path: `s/${id}.html`, text: sharePage(id, n)});
         entries.push({n, w: r.w, h: r.h});
+        newHashes[id] = r.hash;
+        const sess = session.find(x => x.r === r); if (sess) sess.id = id;
         locals[id] = {full: URL.createObjectURL(r.full), thumb: URL.createObjectURL(r.thumb)};
       }
       const idset = new Set(entries.map(e => stem(e.n)));
@@ -999,17 +1133,22 @@ photoInput.onchange = async () => {
       await commitChanges({
         files: adds, message: `Add ${entries.length} photo${entries.length === 1 ? '' : 's'}`,
         onBlob: () => status(label, 0.4 + 0.6 * ((b + BATCH * (++sent / nb)) / total)),
-        mutate: cur => [...entries.slice().reverse(), ...cur.filter(e => !idset.has(stem(e.n)))]
+        mutate: cur => [...entries.slice().reverse(), ...cur.filter(e => !idset.has(stem(e.n)))],
+        mutateHashes: h => ({...h, ...newHashes})
       });
-      Object.assign(local, locals);
+      Object.assign(local, locals); Object.assign(known, newHashes);
       pending.unshift(...entries.slice().reverse());
       setPhotos(raw.filter(e => !pending.includes(e)));          // show them right away from the local copies
       scrollBottom();
       uploaded += entries.length;
     }
-    if (!uploaded) throw Error(`None of the ${total} photos could be read.`);
-    statusDone(`Done — ${uploaded} uploaded (${formatBytes(before)} → ${formatBytes(after)})`);
-    if (skipped.length) showError(`${skipped.length} photo${skipped.length === 1 ? '' : 's'} skipped`, `Couldn’t read: ${skipped.map(s => s.name).join(', ')}`);
+    if (!uploaded && !dups.length) throw Error(`None of the ${total} photos could be read.`);
+    statusDone(uploaded ? `Done — ${uploaded} uploaded` : 'Nothing new');
+    if (uploaded) toast(`${formatBytes(before)} → ${formatBytes(after)}`, 2500);
+    const notes = [];
+    if (dups.length) notes.push(`${dups.length === total ? 'All' : dups.length} ${dups.length === 1 ? 'photo is' : 'photos are'} already in the Camera Roll, so ${dups.length === 1 ? 'it was' : 'they were'} ignored:\n${dups.slice(0, 12).map(d => `• ${d.name}`).join('\n')}${dups.length > 12 ? `\n…and ${dups.length - 12} more` : ''}`);
+    if (skipped.length) notes.push(`Couldn’t read: ${skipped.map(s => s.name).join(', ')}`);
+    if (notes.length) showError(uploaded ? 'Some photos were skipped' : 'Nothing new to upload', notes.join('\n\n'));
   } catch (e) {
     console.error(e);
     statusDone('Upload stopped');
@@ -1050,7 +1189,7 @@ function updateSel() {
   $('selDelete').disabled = !n; $('selSave').disabled = !n;
   btnUpload.textContent = n && n === list.length ? 'Deselect All' : 'Select All';
 }
-btnSelect.onclick = () => { if (selecting) exitSelect(); else enterSelect(); };
+btnSelect.onclick = () => { if (selecting) exitSelect(); else if (SELECT_NEEDS_ADMIN) requireAdmin(enterSelect); else enterSelect(); };
 $('selDelete').onclick = () => confirmDelete(list.filter(p => selected.has(p.id)));
 $('selSave').onclick = () => saveMany(list.filter(p => selected.has(p.id)));
 
@@ -1118,6 +1257,8 @@ async function saveMany(ps) {
 async function confirmDelete(ps) {
   if (!ps.length) return;
   if (!(unlocked && getToken())) { requireAdmin(() => confirmDelete(ps)); return; }
+  try { if (!(await verifyAdmin())) { showError('Admins only', 'This device’s GitHub token can’t write to the repo, so it can’t delete photos.'); return; } }
+  catch { toast('No connection', 2000); return; }
   const n = ps.length;
   const ok = await confirmSheet('This will permanently delete from the website for everyone.', n === 1 ? 'Delete Photo' : `Delete ${n} Photos`);
   if (!ok) return;
@@ -1125,7 +1266,9 @@ async function confirmDelete(ps) {
   try {
     const ids = new Set(ps.map(p => p.id));
     const removes = ps.flatMap(p => [`photos/${p.n}`, `thumbs/${p.id}.jpg`, `s/${p.id}.html`]);
-    await commitChanges({removes, message: `Delete ${n} photo${n === 1 ? '' : 's'}`, mutate: cur => cur.filter(e => !ids.has(stem(e.n)))});
+    await commitChanges({removes, message: `Delete ${n} photo${n === 1 ? '' : 's'}`, mutate: cur => cur.filter(e => !ids.has(stem(e.n))),
+      mutateHashes: h => { const o = {...h}; ids.forEach(id => delete o[id]); return o; }});
+    ids.forEach(id => delete storedSigs[id]);
     ids.forEach(id => deleted.add(id));
     for (let i = pending.length - 1; i >= 0; i--) if (ids.has(stem(pending[i].n))) pending.splice(i, 1);
     const keep = V.i;

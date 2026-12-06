@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-title" content="iPhone 5c">
 <meta name="theme-color" content="#f8f8f8">
 <meta property="og:title" content="iPhone 5c">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=13">
 <script>
 /* start the manifest request before the app script even downloads */
 window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r.ok ? r.text() : null).catch(() => null);
@@ -32,12 +32,11 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
 <input id="photoInput" type="file" accept="image/*" multiple hidden>
 
 <div id="selbar" class="toolbar hidden">
-  <button id="selSave" type="button" disabled aria-label="Save selected photos">
-    <svg width="22" height="30" viewBox="0 0 22 30"><path d="M11 18V3M6 8l5-5 5 5M6 12H3v15h16V12h-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <button id="selSave" class="selBtn" type="button" disabled aria-label="Save selected photos">
+    <svg width="22" height="28" viewBox="0 0 22 30"><path d="M11 18V3M6 8l5-5 5 5M6 12H3v15h16V12h-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Save</span>
   </button>
-  <span></span>
-  <button id="selDelete" class="adminOnly" type="button" disabled aria-label="Delete (admin)">
-    <svg width="24" height="26" viewBox="0 0 24 26"><path d="M4 7h16M9 7V4h6v3M6 7l1 15h10l1-15M10 11v8M14 11v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  <button id="selDelete" class="selBtn danger" type="button" disabled aria-label="Delete selected photos (admin)">
+    <svg width="22" height="24" viewBox="0 0 24 26"><path d="M4 7h16M9 7V4h6v3M6 7l1 15h10l1-15M10 11v8M14 11v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Delete</span>
   </button>
 </div>
 
@@ -80,7 +79,7 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
   <div id="tokenStatus"></div>
   <div class="alertBtns"><button id="cancelToken" type="button">Cancel</button><button id="saveToken" type="button" class="bold">Save</button></div>
 </div></div>
-<div class="overlay hidden" id="sheetWrap"><div class="sheet">
+<div class="overlay sheetOv hidden" id="sheetWrap"><div class="sheet">
   <div class="sheetGroup"><div id="sheetTitle"></div><button id="sheetOk" type="button" class="destructive"></button></div>
   <div class="sheetGroup"><button id="sheetCancel" type="button" class="bold">Cancel</button></div>
 </div></div>
@@ -90,6 +89,6 @@ window.__manifest = fetch('photos/photos.json', {cache: 'no-cache'}).then(r => r
 </div></div>
 <div id="toast" class="hidden"></div>
 
-<script src="app.js?v=10"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
